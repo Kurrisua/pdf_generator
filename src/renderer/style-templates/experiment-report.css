@@ -1,0 +1,107 @@
+/* 实验报告风格模板
+   适合课程作业、课程实验、技术报告和论文式文档。 */
+
+body {
+  background: #f2efe8;
+  color: #1a1a1a;
+}
+
+.page {
+  background:
+    linear-gradient(180deg, rgba(122, 74, 20, 0.06), transparent 120px),
+    #fffdf9;
+  box-shadow: 0 18px 42px rgba(60, 44, 24, 0.14);
+}
+
+.document {
+  font-family: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", serif;
+  color: #1e1c19;
+}
+
+.document h1,
+.document h2,
+.document h3,
+.document h4,
+.document h5,
+.document h6 {
+  color: #23180d;
+  font-family: "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.document h1 {
+  text-align: center;
+  border-bottom: 2px solid #b07b3d;
+  padding-bottom: 0.45em;
+  margin-top: 0.2em;
+}
+
+.document h2 {
+  margin-top: 2em;
+  padding-left: 0.6rem;
+  border-left: 5px solid #b07b3d;
+}
+
+.document h3 {
+  margin-top: 1.6em;
+  color: #5c3c16;
+}
+
+.document p {
+  text-indent: 2em;
+  text-align: justify;
+}
+
+.document ul,
+.document ol {
+  padding-left: 1.6em;
+}
+
+.document ul p,
+.document ol p,
+.document li p,
+.document blockquote p,
+.document pre p,
+.document table p {
+  text-indent: 0;
+}
+
+.document blockquote {
+  border-left-color: #9f6a2b;
+  background: #fbf5eb;
+}
+
+.document pre {
+  background: #fcfaf6;
+  border: 1px solid #d8c9b2;
+  border-radius: 4px;
+}
+
+.document :not(pre) > code {
+  background: rgba(176, 123, 61, 0.12);
+}
+
+.document table {
+  font-size: 0.96em;
+}
+
+.document th {
+  background: #efe1ca;
+}
+
+.document th,
+.document td {
+  border-color: #ccb99b;
+}
+
+.document img {
+  border: 1px solid #d4c3aa;
+  border-radius: 3px;
+  padding: 6px;
+  background: #fff;
+}
+
+.document hr {
+  border-top-color: #c4ab86;
+}

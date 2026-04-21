@@ -1,0 +1,53 @@
+{
+  "name": "pdf-generator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Markdown to PDF desktop app with image path resolution and CSS customization.",
+  "main": "dist-electron/main/main.js",
+  "author": "OpenAI Codex",
+  "scripts": {
+    "dev": "npm run build && electron .",
+    "build": "npm run clean && npm run build:main && npm run build:renderer",
+    "build:main": "tsc -p tsconfig.node.json",
+    "build:renderer": "vite build",
+    "start": "electron .",
+    "test": "npm run build:main && node dist-electron/tests/run-tests.js",
+    "clean": "node -e \"const fs=require('fs'); ['dist','dist-electron'].forEach((dir)=>fs.rmSync(dir,{recursive:true,force:true}))\"",
+    "package": "npm run build && electron-builder",
+    "repair:electron": "set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/&& npm install electron@^37.2.0 --save-dev"
+  },
+  "build": {
+    "appId": "com.codex.pdfgenerator",
+    "productName": "PDF Generator",
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "assets"
+    },
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "verifyUpdateCodeSignature": false
+    }
+  },
+  "dependencies": {
+    "cheerio": "^1.1.2",
+    "markdown-it": "^14.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.6.0",
+    "@types/react": "^19.1.5",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.7"
+  }
+}

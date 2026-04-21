@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-electron/
+*.log
+*.pdf
+*.zip
+*.tmp
+*.cache
+*.asar
+Thumbs.db
+.DS_Store
