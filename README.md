@@ -262,17 +262,3 @@ npm run repair:electron
 - 数学公式输出为稳定 SVG
 - PDF 导出前本地图片内联
 
-## 项目结构
-
-- `src/main`
-  - Electron 主进程、Markdown 解析、PDF 导出、样式拼装
-- `src/preload`
-  - 安全桥接 API
-- `src/renderer`
-  - React 界面
-- `src/renderer/style-templates`
-  - 内置 CSS 模板
-- `src/shared`
-  - 共享类型与默认配置
-- `src/tests`
-  - 本地回归测试
