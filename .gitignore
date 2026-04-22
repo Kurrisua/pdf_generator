@@ -1,6 +1,10 @@
 node_modules/
 dist/
 dist-electron/
+renderer-dist/
+release-output/
+release-fixed/
+release-final/
 *.log
 *.pdf
 *.mdpdf-style.json

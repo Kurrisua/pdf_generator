@@ -12,7 +12,7 @@
     "build:renderer": "vite build",
     "start": "electron .",
     "test": "npm run build:main && node dist-electron/tests/run-tests.js",
-    "clean": "node -e \"const fs=require('fs'); ['dist','dist-electron'].forEach((dir)=>fs.rmSync(dir,{recursive:true,force:true}))\"",
+    "clean": "node -e \"const fs=require('fs'); ['renderer-dist','dist-electron'].forEach((dir)=>fs.rmSync(dir,{recursive:true,force:true}))\"",
     "package": "npm run build && electron-builder",
     "repair:electron": "set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/&& npm install electron@^37.2.0 --save-dev"
   },
@@ -20,7 +20,7 @@
     "appId": "com.codex.pdfgenerator",
     "productName": "PDF Generator",
     "files": [
-      "dist/**/*",
+      "renderer-dist/**/*",
       "dist-electron/**/*",
       "package.json"
     ],

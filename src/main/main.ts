@@ -17,7 +17,7 @@ import { buildDocumentHtml } from "./services/styles";
 const isDev = !app.isPackaged;
 
 async function createWindow() {
-  const rendererHtmlPath = path.join(app.getAppPath(), "dist/index.html");
+  const rendererHtmlPath = path.join(app.getAppPath(), "renderer-dist/index.html");
   const mainWindow = new BrowserWindow({
     width: 1560,
     height: 980,
