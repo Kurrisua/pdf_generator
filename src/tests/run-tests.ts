@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { renderMarkdown, resolveAssetSource } from "../main/services/markdown";
+import { buildDocumentHtml } from "../main/services/styles";
+import { defaultStylePresetValues } from "../shared/defaults";
 import { runPdfInlineTests } from "./pdf-inline-tests";
 
 function test(name: string, fn: () => void) {
@@ -65,6 +68,171 @@ test("markdown and inline html images are both rewritten", () => {
 
   assert.match(rendered.resolvedHtml, /file:\/\//);
   assert.equal(rendered.assetWarnings.length, 0);
+});
+
+test("windows absolute markdown image paths are rewritten before markdown parsing", () => {
+  const rendered = renderMarkdown(
+    "![shot](C:\\Users\\张祖浩\\Pictures\\Screenshots\\屏幕截图 2025-12-01 203521.png)",
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /<img[^>]+src="file:\/\//);
+});
+
+test("angle-bracketed windows absolute markdown image paths are rewritten", () => {
+  const rendered = renderMarkdown(
+    "![shot](<C:\\Users\\张祖浩\\Pictures\\Screenshots\\figure (1).png>)",
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /<img[^>]+src="file:\/\//);
+});
+
+test("reference-style windows absolute image definitions are rewritten", () => {
+  const rendered = renderMarkdown(
+    "![shot][cover]\n\n[cover]: <C:\\Users\\张祖浩\\Pictures\\Screenshots\\cover image.png>",
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /<img[^>]+src="file:\/\//);
+});
+
+test("non-image windows absolute paths are not misclassified as markdown images", () => {
+  const rendered = renderMarkdown(
+    "![doc](C:\\Users\\张祖浩\\Desktop\\notes.txt)",
+    null
+  );
+
+  assert.doesNotMatch(rendered.resolvedHtml, /<img[^>]+src="file:\/\//);
+});
+
+test("file protocol image URLs do not produce false missing-resource warnings", () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mdpdf-"));
+  const imagePath = path.join(tempRoot, "cover image.png");
+  fs.writeFileSync(imagePath, "stub");
+
+  const rendered = renderMarkdown(`<img src="${pathToFileURL(imagePath).toString()}" alt="cover" />`, null);
+
+  assert.equal(rendered.assetWarnings.length, 0);
+  assert.match(rendered.resolvedHtml, /file:\/\//);
+});
+
+test("markdown file protocol image syntax is rewritten before markdown parsing", () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mdpdf-"));
+  const imagePath = path.join(tempRoot, "obsidian export.png");
+  fs.writeFileSync(imagePath, "stub");
+
+  const rendered = renderMarkdown(
+    `![shot](${pathToFileURL(imagePath).toString()}?lastModify=1776781226)`,
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /<img[^>]+src="file:\/\//);
+  assert.equal(rendered.assetWarnings.length, 0);
+});
+
+test("obsidian image embeds are rewritten for relative images", () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mdpdf-"));
+  const markdownPath = path.join(tempRoot, "vault-note.md");
+  const imagePath = path.join(tempRoot, "diagram.png");
+  fs.writeFileSync(markdownPath, "# note");
+  fs.writeFileSync(imagePath, "stub");
+
+  const rendered = renderMarkdown("![[diagram.png|320]]", markdownPath);
+
+  assert.match(rendered.resolvedHtml, /<img[^>]+width="320"/);
+  assert.match(rendered.resolvedHtml, /file:\/\//);
+  assert.equal(rendered.assetWarnings.length, 0);
+});
+
+test("flattened obsidian code sections are restored into code fences", () => {
+  const markdownPath = path.join("C:\\", "vault", "note.md");
+  const rendered = renderMarkdown(
+    [
+      "## 4.3 Python",
+      "",
+      "from dataclasses import dataclass  ",
+      "from typing import List  ",
+      "鈥?",
+      "@dataclass  ",
+      "class User:  ",
+      "聽聽id: int  ",
+      "聽聽name: str"
+    ].join("\n"),
+    markdownPath
+  );
+
+  assert.match(rendered.resolvedHtml, /<pre class="hljs language-python">/);
+  assert.match(rendered.resolvedHtml, /dataclasses/);
+  assert.doesNotMatch(rendered.resolvedHtml, /<p>from dataclasses/);
+});
+
+test("flattened display math row separators are repaired", () => {
+  const rendered = renderMarkdown(
+    [
+      "$$",
+      "A = \\begin{bmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \\ 7 & 8 & 9 \\end{bmatrix}",
+      "$$"
+    ].join("\n"),
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /math-display-svg/);
+  assert.match(rendered.resolvedHtml, /data-tex-source="A = \\begin\{bmatrix\} 1 &amp; 2 &amp; 3 \\\\/);
+});
+
+test("extended markdown features render into expected HTML hooks", () => {
+  const rendered = renderMarkdown(
+    [
+      "# Heading",
+      "",
+      "- [x] done",
+      "",
+      "Term",
+      ": Definition",
+      "",
+      "$E = mc^2$",
+      "",
+      "```mermaid",
+      "flowchart TD",
+      "  A --> B",
+      "```",
+      "",
+      "<!-- pagebreak -->",
+      "",
+      "<details><summary>More</summary><p>Body</p></details>"
+    ].join("\n"),
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /id="heading"/);
+  assert.match(rendered.resolvedHtml, /task-list-item/);
+  assert.match(rendered.resolvedHtml, /<dl>/);
+  assert.match(rendered.resolvedHtml, /math-inline-svg/);
+  assert.match(rendered.resolvedHtml, /class="mermaid-block"/);
+  assert.match(rendered.resolvedHtml, /class="page-break-marker"/);
+  assert.match(rendered.resolvedHtml, /<details open="open">/);
+});
+
+test("inline and display formulas are converted to SVG markup", () => {
+  const rendered = renderMarkdown(
+    ["Euler: $e^{i\\pi}+1=0$", "", "$$", "\\int_a^b f(x)\\,dx", "$$"].join("\n"),
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /math-inline-svg/);
+  assert.match(rendered.resolvedHtml, /math-display-svg/);
+  assert.match(rendered.resolvedHtml, /<svg[^>]+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.doesNotMatch(rendered.resolvedHtml, /class="katex"/);
+});
+
+test("print html keeps svg math output intact", () => {
+  const rendered = renderMarkdown("Euler: $e^{i\\pi}+1=0$", null);
+  const documentHtml = buildDocumentHtml(rendered, defaultStylePresetValues, "", "print");
+
+  assert.match(documentHtml, /data-render-mode="print"/);
+  assert.match(documentHtml, /math-inline-svg/);
+  assert.match(documentHtml, /<svg[^>]+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
 });
 
 Promise.resolve(runPdfInlineTests())

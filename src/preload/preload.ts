@@ -4,6 +4,8 @@ import type { OpenDocumentResult, PdfExportRequest, PreviewRenderRequest, StyleF
 const api = {
   openDocument: () => ipcRenderer.invoke("document:open") as Promise<OpenDocumentResult>,
   reloadDocument: (filePath: string) => ipcRenderer.invoke("document:reload", filePath) as Promise<OpenDocumentResult>,
+  saveDocument: (payload: { markdownRaw: string; filePath: string | null }) =>
+    ipcRenderer.invoke("document:save", payload),
   renderPreview: (request: PreviewRenderRequest) => ipcRenderer.invoke("preview:render", request),
   exportPdf: (request: PdfExportRequest) => ipcRenderer.invoke("pdf:export", request),
   importStyle: () => ipcRenderer.invoke("style:import"),

@@ -17,7 +17,14 @@ export interface StylePresetValues {
   tableCompact: boolean;
   imageFit: ImageFit;
   imageMaxWidthPercent: number;
-  printHeaderFooter: boolean;
+  allowCodeBlockSplit: boolean;
+  allowTableSplit: boolean;
+  allowBlockquoteSplit: boolean;
+  allowImageSplit: boolean;
+  headerEnabled: boolean;
+  footerEnabled: boolean;
+  headerText: string;
+  footerText: string;
   printBackground: boolean;
 }
 
@@ -26,7 +33,10 @@ export interface PdfOptions {
   orientation: Orientation;
   marginMm: number;
   printBackground: boolean;
-  printHeaderFooter: boolean;
+  headerEnabled: boolean;
+  footerEnabled: boolean;
+  headerText: string;
+  footerText: string;
 }
 
 export interface AssetWarning {
