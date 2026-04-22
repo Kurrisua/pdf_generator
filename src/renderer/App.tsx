@@ -1,4 +1,4 @@
-import { DragEvent, useEffect, useMemo, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useState } from "react";
 import reportTemplateCss from "./style-templates/experiment-report.css?raw";
 import { defaultCustomCss, defaultPdfOptions, defaultStylePresetValues } from "../shared/defaults";
 import type {
@@ -55,11 +55,7 @@ export function App() {
   }
 
   async function loadDocumentFromPath(filePath: string, source: "open" | "reload" | "drop") {
-    const result =
-      source === "reload"
-        ? await window.pdfGenerator.reloadDocument(filePath)
-        : await window.pdfGenerator.reloadDocument(filePath);
-
+    const result = await window.pdfGenerator.reloadDocument(filePath);
     const nextState: AppState = {
       ...state,
       markdownFilePath: result.filePath,
@@ -127,6 +123,36 @@ export function App() {
     }
   }
 
+  async function saveDocument() {
+    setIsBusy(true);
+    try {
+      const result = await window.pdfGenerator.saveDocument({
+        markdownRaw: state.markdownRaw,
+        filePath: state.markdownFilePath
+      });
+
+      if (result.canceled || !result.filePath) {
+        setStatus("已取消保存 Markdown");
+        setStatusTone("idle");
+        return;
+      }
+
+      setState((current) => ({
+        ...current,
+        markdownFilePath: result.filePath,
+        markdownBaseDir: result.baseDir
+      }));
+      setStatus(`Markdown 已保存到 ${result.filePath}`);
+      setStatusTone("success");
+    } catch (error) {
+      console.error(error);
+      setStatus("保存 Markdown 失败");
+      setStatusTone("error");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   async function exportPdf() {
     if (!state.markdownFilePath) {
       setStatus("请先导入 Markdown 文件");
@@ -184,17 +210,20 @@ export function App() {
         orientation: result.payload.stylePresetValues.orientation,
         marginMm: result.payload.stylePresetValues.marginMm,
         printBackground: result.payload.stylePresetValues.printBackground,
-        printHeaderFooter: result.payload.stylePresetValues.printHeaderFooter
+        headerEnabled: result.payload.stylePresetValues.headerEnabled,
+        footerEnabled: result.payload.stylePresetValues.footerEnabled,
+        headerText: result.payload.stylePresetValues.headerText,
+        footerText: result.payload.stylePresetValues.footerText
       };
 
-      const nextState = {
+      const nextState: AppState = {
         ...state,
         stylePresetValues: result.payload.stylePresetValues,
         customCss: result.payload.customCss,
         pdfOptions: nextPdfOptions
       };
-      setState(nextState);
 
+      setState(nextState);
       if (nextState.markdownRaw) {
         await runPreview(nextState);
       }
@@ -238,7 +267,7 @@ export function App() {
 
   function updatePreset<K extends keyof StylePresetValues>(key: K, value: StylePresetValues[K]) {
     setState((current) => {
-      const nextPresetValues = {
+      const nextPresetValues: StylePresetValues = {
         ...current.stylePresetValues,
         [key]: value
       };
@@ -252,7 +281,10 @@ export function App() {
           orientation: nextPresetValues.orientation,
           marginMm: nextPresetValues.marginMm,
           printBackground: nextPresetValues.printBackground,
-          printHeaderFooter: nextPresetValues.printHeaderFooter
+          headerEnabled: nextPresetValues.headerEnabled,
+          footerEnabled: nextPresetValues.footerEnabled,
+          headerText: nextPresetValues.headerText,
+          footerText: nextPresetValues.footerText
         }
       };
     });
@@ -263,7 +295,7 @@ export function App() {
       ...current,
       customCss: reportTemplateCss
     }));
-    setStatus("已应用实验报告样式模板");
+    setStatus("已应用实验报告模板");
     setStatusTone("success");
   }
 
@@ -324,7 +356,7 @@ export function App() {
         setStatus("实时预览更新失败");
         setStatusTone("error");
       });
-    }, 180);
+    }, 360);
 
     return () => window.clearTimeout(timeout);
   }, [state.markdownRaw, state.markdownFilePath, state.stylePresetValues, state.customCss]);
@@ -347,6 +379,9 @@ export function App() {
         <div className="toolbar__actions">
           <button onClick={openDocument} disabled={isBusy}>
             打开文件
+          </button>
+          <button onClick={saveDocument} disabled={isBusy || !state.markdownRaw}>
+            保存 Markdown
           </button>
           <button onClick={reloadDocument} disabled={isBusy || !state.markdownFilePath}>
             重新加载
@@ -387,7 +422,7 @@ export function App() {
               onDrop={handleDrop}
             >
               <p>拖拽 `.md` 文件到这里</p>
-              <span>支持拖入 Markdown 文件，并按文件真实路径解析本地图片</span>
+              <span>支持本地 Markdown 文件拖入，并按真实路径解析图片、公式、Mermaid 和分页预览。</span>
             </div>
             <div className="status-row">
               <strong>当前文件</strong>
@@ -397,8 +432,28 @@ export function App() {
 
           <section className="card form-card">
             <div className="section-title">
+              <h2>Markdown 编辑</h2>
+              <p>可以直接在这里编辑 Markdown，预览和导出会实时同步。</p>
+            </div>
+            <textarea
+              className="markdown-editor"
+              value={state.markdownRaw}
+              onChange={(event) => {
+                const markdownRaw = event.target.value;
+                setState((current) => ({
+                  ...current,
+                  markdownRaw
+                }));
+              }}
+              placeholder="在这里直接编辑 Markdown 内容..."
+              spellCheck={false}
+            />
+          </section>
+
+          <section className="card form-card">
+            <div className="section-title">
               <h2>页面与字体</h2>
-              <p>控制 PDF 基础版式，预览会实时同步。</p>
+              <p>控制 PDF 基础版式，预览会以分页形式实时同步。</p>
             </div>
             <div className="control-grid">
               <SelectControl
@@ -441,7 +496,7 @@ export function App() {
                 onChange={(value) => updatePreset("baseFontFamily", value)}
               />
               <RangeControl
-                label="字号 (px)"
+                label="正文字号 (px)"
                 min={12}
                 max={22}
                 step={1}
@@ -477,8 +532,8 @@ export function App() {
 
           <section className="card form-card">
             <div className="section-title">
-              <h2>代码、表格、图片</h2>
-              <p>让输出更贴近你的文档风格。</p>
+              <h2>代码、表格与图片</h2>
+              <p>控制代码高亮、表格密度、图片策略，以及分页时这些块级内容是否允许跨页。</p>
             </div>
             <div className="control-grid">
               <RangeControl
@@ -522,14 +577,58 @@ export function App() {
                 onChange={(value) => updatePreset("imageMaxWidthPercent", value)}
               />
               <ToggleControl
+                label="代码块允许跨页切分"
+                checked={state.stylePresetValues.allowCodeBlockSplit}
+                onChange={(value) => updatePreset("allowCodeBlockSplit", value)}
+              />
+              <ToggleControl
+                label="表格允许跨页切分"
+                checked={state.stylePresetValues.allowTableSplit}
+                onChange={(value) => updatePreset("allowTableSplit", value)}
+              />
+              <ToggleControl
+                label="引用块允许跨页切分"
+                checked={state.stylePresetValues.allowBlockquoteSplit}
+                onChange={(value) => updatePreset("allowBlockquoteSplit", value)}
+              />
+              <ToggleControl
+                label="图片允许跨页切分"
+                checked={state.stylePresetValues.allowImageSplit}
+                onChange={(value) => updatePreset("allowImageSplit", value)}
+              />
+              <ToggleControl
                 label="导出背景色"
                 checked={state.stylePresetValues.printBackground}
                 onChange={(value) => updatePreset("printBackground", value)}
               />
+            </div>
+          </section>
+
+          <section className="card form-card">
+            <div className="section-title">
+              <h2>页眉与页脚</h2>
+              <p>预览与导出都会沿用这里的打印设置。</p>
+            </div>
+            <div className="control-grid">
               <ToggleControl
-                label="页眉页脚"
-                checked={state.stylePresetValues.printHeaderFooter}
-                onChange={(value) => updatePreset("printHeaderFooter", value)}
+                label="启用页眉"
+                checked={state.stylePresetValues.headerEnabled}
+                onChange={(value) => updatePreset("headerEnabled", value)}
+              />
+              <TextControl
+                label="页眉文本"
+                value={state.stylePresetValues.headerText}
+                onChange={(value) => updatePreset("headerText", value)}
+              />
+              <ToggleControl
+                label="启用页脚"
+                checked={state.stylePresetValues.footerEnabled}
+                onChange={(value) => updatePreset("footerEnabled", value)}
+              />
+              <TextControl
+                label="页脚文本"
+                value={state.stylePresetValues.footerText}
+                onChange={(value) => updatePreset("footerText", value)}
               />
             </div>
           </section>
@@ -564,13 +663,15 @@ export function App() {
           <section className="preview-header">
             <div>
               <p className={`status status--${statusTone}`}>{status}</p>
-              <h2>实时预览</h2>
+              <h2>分页预览</h2>
             </div>
             <div className="preview-meta">
               <span>图片警告: {state.assetWarnings.length}</span>
               <span>
                 {state.stylePresetValues.pageSize} / {state.stylePresetValues.orientation === "portrait" ? "纵向" : "横向"}
               </span>
+              <span>代码切分: {state.stylePresetValues.allowCodeBlockSplit ? "允许" : "整块保留"}</span>
+              <span>表格切分: {state.stylePresetValues.allowTableSplit ? "允许" : "整块保留"}</span>
             </div>
           </section>
 
@@ -579,8 +680,8 @@ export function App() {
               <iframe title="markdown-preview" srcDoc={state.resolvedHtml} />
             ) : (
               <div className="empty-preview">
-                <h3>把 Markdown 文件放进来，右侧就会显示排版效果</h3>
-                <p>支持本地相对路径图片、Windows 绝对路径图片和实验报告风格样式。</p>
+                <h3>把 Markdown 文件放进来，右侧就会显示分页后的版式效果</h3>
+                <p>支持本地图片、公式、Mermaid、代码高亮和分页控制。</p>
               </div>
             )}
           </section>

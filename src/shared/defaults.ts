@@ -15,7 +15,14 @@ export const defaultStylePresetValues: StylePresetValues = {
   tableCompact: false,
   imageFit: "content-width",
   imageMaxWidthPercent: 100,
-  printHeaderFooter: false,
+  allowCodeBlockSplit: true,
+  allowTableSplit: true,
+  allowBlockquoteSplit: true,
+  allowImageSplit: false,
+  headerEnabled: false,
+  footerEnabled: true,
+  headerText: "实验报告",
+  footerText: "第 <span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span> 页",
   printBackground: true
 };
 
@@ -24,12 +31,14 @@ export const defaultPdfOptions: PdfOptions = {
   orientation: "portrait",
   marginMm: 18,
   printBackground: true,
-  printHeaderFooter: false
+  headerEnabled: false,
+  footerEnabled: true,
+  headerText: "实验报告",
+  footerText: "第 <span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span> 页"
 };
 
 export const defaultCustomCss = `/* 在这里输入高级 CSS，覆盖左侧控件生成的样式。 */
-/* 示例：
-blockquote {
+/* 示例：blockquote {
   border-left-color: #f97316;
 }
 */`;

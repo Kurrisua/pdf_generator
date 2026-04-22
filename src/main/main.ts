@@ -52,12 +52,60 @@ async function readMarkdown(filePath: string): Promise<OpenDocumentResult> {
   return toOpenDocumentResult(filePath, markdownRaw);
 }
 
+async function saveMarkdown(markdownRaw: string, currentFilePath: string | null) {
+  let targetPath = currentFilePath;
+
+  if (!targetPath) {
+    const saveResult = await dialog.showSaveDialog({
+      title: "保存 Markdown 文件",
+      defaultPath: "document.md",
+      filters: [{ name: "Markdown", extensions: ["md", "markdown"] }]
+    });
+
+    if (saveResult.canceled || !saveResult.filePath) {
+      return {
+        canceled: true,
+        filePath: null
+      };
+    }
+
+    targetPath = saveResult.filePath;
+  }
+
+  await fs.writeFile(targetPath, markdownRaw, "utf8");
+  return {
+    canceled: false,
+    filePath: targetPath,
+    baseDir: path.dirname(targetPath)
+  };
+}
+
 function renderPreview(request: PreviewRenderRequest): PreviewRenderResult {
   const previewRender = renderMarkdown(request.markdownRaw, request.markdownFilePath);
   return {
     ...previewRender,
-    documentHtml: buildDocumentHtml(previewRender, request.stylePresetValues, request.customCss)
+    documentHtml: buildDocumentHtml(previewRender, request.stylePresetValues, request.customCss, "preview")
   };
+}
+
+function buildPrintTemplate(content: string, align: "left" | "center") {
+  if (!content.trim()) {
+    return "<div></div>";
+  }
+
+  return `
+    <div style="
+      width: 100%;
+      font-size: 9px;
+      color: #5b5143;
+      padding: 0 10mm;
+      box-sizing: border-box;
+      font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+      text-align: ${align};
+    ">
+      ${content}
+    </div>
+  `;
 }
 
 async function exportPdf(request: PdfExportRequest) {
@@ -85,7 +133,8 @@ async function exportPdf(request: PdfExportRequest) {
 
   try {
     const marginInches = Number((request.pdfOptions.marginMm / 25.4).toFixed(4));
-    const printableHtml = await inlineLocalImagesForPdf(previewRender.documentHtml);
+    const printHtml = buildDocumentHtml(previewRender, request.stylePresetValues, request.customCss, "print");
+    const printableHtml = await inlineLocalImagesForPdf(printHtml);
     const tempHtmlPath = path.join(
       os.tmpdir(),
       `pdf-generator-export-${Date.now()}-${Math.random().toString(36).slice(2)}.html`
@@ -94,20 +143,24 @@ async function exportPdf(request: PdfExportRequest) {
     await fs.writeFile(tempHtmlPath, printableHtml, "utf8");
     await printWindow.loadFile(tempHtmlPath);
     await printWindow.webContents.executeJavaScript(`
-      Promise.all(
-        Array.from(document.images).map((img) => {
-          if (img.complete) {
-            return Promise.resolve();
+      new Promise((resolve) => {
+        const startedAt = Date.now();
+        const check = () => {
+          if (window.__PDF_GENERATOR_READY__ === true) {
+            resolve(true);
+            return;
           }
 
-          return new Promise((resolve) => {
-            const done = () => resolve(true);
-            img.addEventListener("load", done, { once: true });
-            img.addEventListener("error", done, { once: true });
-            setTimeout(done, 3000);
-          });
-        })
-      ).then(() => (document.fonts ? document.fonts.ready : Promise.resolve()))
+          if (Date.now() - startedAt > 15000) {
+            resolve(false);
+            return;
+          }
+
+          setTimeout(check, 120);
+        };
+
+        check();
+      })
     `);
     const pdfBuffer = await printWindow.webContents.printToPDF({
       pageSize: request.pdfOptions.pageSize,
@@ -119,9 +172,13 @@ async function exportPdf(request: PdfExportRequest) {
         left: marginInches,
         right: marginInches
       },
-      displayHeaderFooter: request.pdfOptions.printHeaderFooter,
-      headerTemplate: "<span></span>",
-      footerTemplate: "<span></span>"
+      displayHeaderFooter: request.pdfOptions.headerEnabled || request.pdfOptions.footerEnabled,
+      headerTemplate: request.pdfOptions.headerEnabled
+        ? buildPrintTemplate(request.pdfOptions.headerText, "left")
+        : "<div></div>",
+      footerTemplate: request.pdfOptions.footerEnabled
+        ? buildPrintTemplate(request.pdfOptions.footerText, "center")
+        : "<div></div>"
     });
 
     await fs.writeFile(saveResult.filePath, pdfBuffer);
@@ -175,6 +232,10 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle("document:reload", async (_, filePath: string) => readMarkdown(filePath));
+
+  ipcMain.handle("document:save", async (_, payload: { markdownRaw: string; filePath: string | null }) =>
+    saveMarkdown(payload.markdownRaw, payload.filePath)
+  );
 
   ipcMain.handle("preview:render", async (_, request: PreviewRenderRequest) => renderPreview(request));
 
