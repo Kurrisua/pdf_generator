@@ -1,6 +1,6 @@
 {
   "name": "pdf-generator",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Local Markdown to PDF desktop app with image path resolution and CSS customization.",
   "main": "dist-electron/main/main.js",

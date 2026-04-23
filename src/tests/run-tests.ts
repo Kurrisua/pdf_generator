@@ -181,6 +181,32 @@ test("flattened display math row separators are repaired", () => {
   assert.match(rendered.resolvedHtml, /data-tex-source="A = \\begin\{bmatrix\} 1 &amp; 2 &amp; 3 \\\\/);
 });
 
+test("explicit fenced code blocks are preserved as a single block", () => {
+  const rendered = renderMarkdown(
+    [
+      "## Code",
+      "",
+      "```verilog",
+      "module regfile(",
+      "    input clk,",
+      "",
+      "    input [31:0] wdata",
+      ");",
+      "",
+      "always @(posedge clk) begin",
+      "    rf[31] <= add_result;",
+      "end",
+      "```"
+    ].join("\n"),
+    null
+  );
+
+  const preMatches = rendered.resolvedHtml.match(/<pre\b/g) ?? [];
+  assert.equal(preMatches.length, 1);
+  assert.match(rendered.resolvedHtml, /class="hljs language-verilog"/);
+  assert.match(rendered.resolvedHtml, /rf\[\s*<span class="hljs-number">31<\/span>\s*\]/);
+});
+
 test("extended markdown features render into expected HTML hooks", () => {
   const rendered = renderMarkdown(
     [

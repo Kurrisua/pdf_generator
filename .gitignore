@@ -5,6 +5,8 @@ renderer-dist/
 release-output/
 release-fixed/
 release-final/
+release-typora-fix/
+release-v1.0.1/
 *.log
 *.pdf
 *.mdpdf-style.json

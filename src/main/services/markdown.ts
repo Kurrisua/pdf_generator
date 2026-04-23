@@ -25,7 +25,7 @@ const REFERENCE_IMAGE_USAGE_PATTERN = /!\[([^\]]*)\]\[([^\]]*)\]/g;
 const OBSIDIAN_IMAGE_EMBED_PATTERN = /!\[\[([^\]]+)\]\]/g;
 const HEADING_PATTERN = /^(#{1,6})\s+(.+)$/;
 const SECTION_BREAK_PATTERN = /^(#{1,6})\s+|^---\s*$|^___\s*$|^\*\*\*\s*$/;
-const CODE_FENCE_PATTERN = /^```/;
+const CODE_FENCE_PATTERN = /^(`{3,}|~{3,})/;
 const CODE_FENCE_ARTIFACT_PATTERN = /^[“”"'`]*鈥[?？]?[“”"'`]*$/;
 const INDENT_ARTIFACT_PATTERN = /聽/g;
 
@@ -396,32 +396,51 @@ function restoreCodeBlocksInSection(sectionLines: string[], headingText: string)
   }
 
   const inferredSectionLanguage = inferCodeLanguageFromHeading(headingText);
-  const normalizedSectionLines = sectionLines.map((line) => normalizeFlattenedCodeLine(line));
-  const nonEmptyNormalizedLines = normalizedSectionLines.filter((line) => line.trim() && !CODE_FENCE_ARTIFACT_PATTERN.test(line.trim()));
-
-  if (
-    inferredSectionLanguage &&
-    (sectionLooksLikeCode(normalizedSectionLines) || nonEmptyNormalizedLines.length >= 4)
-  ) {
-    return wrapAsFence(normalizedSectionLines, inferredSectionLanguage);
-  }
-
   const restored: string[] = [];
   let cursor = 0;
 
-  while (cursor < normalizedSectionLines.length) {
-    if (!normalizedSectionLines[cursor].trim()) {
-      restored.push(normalizedSectionLines[cursor]);
+  while (cursor < sectionLines.length) {
+    const explicitFence = getFenceMarker(sectionLines[cursor]);
+    if (explicitFence) {
+      const fenceStart = cursor;
+      cursor += 1;
+
+      while (cursor < sectionLines.length) {
+        if (isClosingFence(sectionLines[cursor], explicitFence)) {
+          cursor += 1;
+          break;
+        }
+        cursor += 1;
+      }
+
+      restored.push(...sectionLines.slice(fenceStart, cursor));
+      continue;
+    }
+
+    if (!sectionLines[cursor].trim()) {
+      restored.push(sectionLines[cursor]);
       cursor += 1;
       continue;
     }
 
     const paragraphStart = cursor;
-    while (cursor < normalizedSectionLines.length && normalizedSectionLines[cursor].trim()) {
+    while (cursor < sectionLines.length && sectionLines[cursor].trim() && !getFenceMarker(sectionLines[cursor])) {
       cursor += 1;
     }
 
-    const paragraphLines = normalizedSectionLines.slice(paragraphStart, cursor);
+    const paragraphLines = sectionLines.slice(paragraphStart, cursor).map((line) => normalizeFlattenedCodeLine(line));
+    const nonEmptyParagraphLines = paragraphLines.filter((line) => line.trim() && !CODE_FENCE_ARTIFACT_PATTERN.test(line.trim()));
+
+    if (
+      inferredSectionLanguage &&
+      paragraphStart === 0 &&
+      cursor === sectionLines.length &&
+      (sectionLooksLikeCode(paragraphLines) || nonEmptyParagraphLines.length >= 4)
+    ) {
+      restored.push(...wrapAsFence(paragraphLines, inferredSectionLanguage));
+      continue;
+    }
+
     if (paragraphLooksLikeCode(paragraphLines)) {
       restored.push(...wrapAsFence(paragraphLines, inferredSectionLanguage || inferCodeLanguageFromParagraph(paragraphLines)));
     } else {
@@ -430,6 +449,15 @@ function restoreCodeBlocksInSection(sectionLines: string[], headingText: string)
   }
 
   return restored;
+}
+
+function getFenceMarker(line: string) {
+  const match = line.trim().match(/^(`{3,}|~{3,})/);
+  return match?.[1] ?? null;
+}
+
+function isClosingFence(line: string, marker: string) {
+  return line.trim() === marker;
 }
 
 function normalizeFlattenedCodeLine(line: string) {
