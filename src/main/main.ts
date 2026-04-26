@@ -111,6 +111,7 @@ function buildPrintTemplate(content: string, align: "left" | "center") {
 async function exportPdf(request: PdfExportRequest) {
   const previewRender = renderPreview(request);
   const defaultName = request.suggestedFileName ?? "document.pdf";
+  let tempHtmlPath: string | null = null;
   const saveResult = await dialog.showSaveDialog({
     title: "导出 PDF",
     defaultPath: defaultName,
@@ -135,14 +136,14 @@ async function exportPdf(request: PdfExportRequest) {
     const marginInches = Number((request.pdfOptions.marginMm / 25.4).toFixed(4));
     const printHtml = buildDocumentHtml(previewRender, request.stylePresetValues, request.customCss, "print");
     const printableHtml = await inlineLocalImagesForPdf(printHtml);
-    const tempHtmlPath = path.join(
+    tempHtmlPath = path.join(
       os.tmpdir(),
       `pdf-generator-export-${Date.now()}-${Math.random().toString(36).slice(2)}.html`
     );
 
     await fs.writeFile(tempHtmlPath, printableHtml, "utf8");
     await printWindow.loadFile(tempHtmlPath);
-    await printWindow.webContents.executeJavaScript(`
+    const isRenderReady = await printWindow.webContents.executeJavaScript(`
       new Promise((resolve) => {
         const startedAt = Date.now();
         const check = () => {
@@ -162,6 +163,11 @@ async function exportPdf(request: PdfExportRequest) {
         check();
       })
     `);
+
+    if (!isRenderReady) {
+      throw new Error("PDF render timed out before all dynamic content became ready.");
+    }
+
     const pdfBuffer = await printWindow.webContents.printToPDF({
       pageSize: request.pdfOptions.pageSize,
       landscape: request.pdfOptions.orientation === "landscape",
@@ -195,16 +201,9 @@ async function exportPdf(request: PdfExportRequest) {
     };
   } finally {
     try {
-      const tempFiles = await fs.readdir(os.tmpdir());
-      const staleExports = tempFiles
-        .filter((name) => name.startsWith("pdf-generator-export-") && name.endsWith(".html"))
-        .slice(0, 20);
-
-      await Promise.all(
-        staleExports.map((name) =>
-          fs.rm(path.join(os.tmpdir(), name), { force: true })
-        )
-      );
+      if (tempHtmlPath) {
+        await fs.rm(tempHtmlPath, { force: true });
+      }
     } catch {
       // Ignore temp cleanup failures.
     }

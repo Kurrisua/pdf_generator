@@ -252,6 +252,28 @@ test("inline and display formulas are converted to SVG markup", () => {
   assert.doesNotMatch(rendered.resolvedHtml, /class="katex"/);
 });
 
+test("display formulas with text and repeated operators render directly through MathJax", () => {
+  const rendered = renderMarkdown(
+    [
+      "$$",
+      "P_5 \\oplus P_7 \\oplus P_8 \\oplus U_{4,6} \\oplus U_{4,8} \\oplus U_{4,14} \\oplus U_{4,16} = \\text{常量}",
+      "$$"
+    ].join("\n"),
+    null
+  );
+
+  assert.match(rendered.resolvedHtml, /math-display-svg/);
+  assert.match(rendered.resolvedHtml, /data-tex-source="P_5 \\oplus P_7/);
+  assert.doesNotMatch(rendered.resolvedHtml, /math-display-fallback/);
+});
+
+test("invalid formulas degrade to readable source instead of disappearing", () => {
+  const rendered = renderMarkdown(["$$", "\\notARealCommand{", "$$"].join("\n"), null);
+
+  assert.match(rendered.resolvedHtml, /math-display-fallback/);
+  assert.match(rendered.resolvedHtml, /\\notARealCommand/);
+});
+
 test("print html keeps svg math output intact", () => {
   const rendered = renderMarkdown("Euler: $e^{i\\pi}+1=0$", null);
   const documentHtml = buildDocumentHtml(rendered, defaultStylePresetValues, "", "print");

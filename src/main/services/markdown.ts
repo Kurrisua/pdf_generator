@@ -7,7 +7,6 @@ import MarkdownIt from "markdown-it";
 import markdownItAnchor from "markdown-it-anchor";
 import markdownItDeflist from "markdown-it-deflist";
 import markdownItFootnote from "markdown-it-footnote";
-import markdownItKatex from "markdown-it-katex";
 import markdownItTaskLists from "markdown-it-task-lists";
 import { renderMathSvg } from "./math-svg";
 import type { AssetWarning } from "../../shared/types";
@@ -50,6 +49,150 @@ function highlightCode(code: string, language?: string) {
   return hljs.highlightAuto(code).value;
 }
 
+function markdownItMathSvg(md: any) {
+  md.block.ruler.before("fence", "math_display", mathDisplayBlock, {
+    alt: ["paragraph", "reference", "blockquote", "list"]
+  });
+  md.inline.ruler.before("escape", "math_inline", mathInline);
+
+  md.renderer.rules.math_display = (tokens: any[], idx: number) =>
+    renderMathMarkup(tokens[idx].content, true);
+  md.renderer.rules.math_inline = (tokens: any[], idx: number) =>
+    renderMathMarkup(tokens[idx].content, false);
+}
+
+function mathDisplayBlock(state: any, startLine: number, endLine: number, silent: boolean) {
+  const start = state.bMarks[startLine] + state.tShift[startLine];
+  const max = state.eMarks[startLine];
+  const line = state.src.slice(start, max);
+  const markerOffset = line.search(/\S/);
+
+  if (markerOffset === -1 || !line.startsWith("$$", markerOffset)) {
+    return false;
+  }
+
+  const openingContent = line.slice(markerOffset + 2);
+  const sameLineClose = findClosingDisplayDelimiter(openingContent, 0);
+
+  if (sameLineClose !== -1 && openingContent.slice(sameLineClose + 2).trim() === "") {
+    if (silent) {
+      return true;
+    }
+
+    const token = state.push("math_display", "math", 0);
+    token.block = true;
+    token.content = openingContent.slice(0, sameLineClose).trim();
+    token.map = [startLine, startLine + 1];
+    state.line = startLine + 1;
+    return true;
+  }
+
+  let nextLine = startLine + 1;
+  const contentLines = [openingContent];
+
+  while (nextLine < endLine) {
+    const lineStart = state.bMarks[nextLine] + state.tShift[nextLine];
+    const lineMax = state.eMarks[nextLine];
+    const currentLine = state.src.slice(lineStart, lineMax);
+    const closeIndex = findClosingDisplayDelimiter(currentLine, 0);
+
+    if (closeIndex !== -1 && currentLine.slice(closeIndex + 2).trim() === "") {
+      contentLines.push(currentLine.slice(0, closeIndex));
+
+      if (silent) {
+        return true;
+      }
+
+      const token = state.push("math_display", "math", 0);
+      token.block = true;
+      token.content = contentLines.join("\n").trim();
+      token.map = [startLine, nextLine + 1];
+      state.line = nextLine + 1;
+      return true;
+    }
+
+    contentLines.push(currentLine);
+    nextLine += 1;
+  }
+
+  return false;
+}
+
+function mathInline(state: any, silent: boolean) {
+  const start = state.pos;
+
+  if (state.src.charCodeAt(start) !== 0x24 || state.src.charCodeAt(start + 1) === 0x24) {
+    return false;
+  }
+
+  if (start > 0 && state.src.charCodeAt(start - 1) === 0x5c) {
+    return false;
+  }
+
+  let end = start + 1;
+  while (end < state.posMax) {
+    const charCode = state.src.charCodeAt(end);
+
+    if (charCode === 0x0a || charCode === 0x0d) {
+      return false;
+    }
+
+    if (charCode === 0x24 && state.src.charCodeAt(end - 1) !== 0x5c) {
+      const content = state.src.slice(start + 1, end);
+      if (!content.trim() || /^\s|\s$/.test(content)) {
+        return false;
+      }
+
+      if (!silent) {
+        const token = state.push("math_inline", "math", 0);
+        token.content = content;
+      }
+
+      state.pos = end + 1;
+      return true;
+    }
+
+    end += 1;
+  }
+
+  return false;
+}
+
+function findClosingDisplayDelimiter(input: string, startIndex: number) {
+  let index = startIndex;
+
+  while (index < input.length) {
+    const closeIndex = input.indexOf("$$", index);
+    if (closeIndex === -1) {
+      return -1;
+    }
+
+    if (closeIndex === 0 || input[closeIndex - 1] !== "\\") {
+      return closeIndex;
+    }
+
+    index = closeIndex + 2;
+  }
+
+  return -1;
+}
+
+function renderMathMarkup(texSource: string, displayMode: boolean) {
+  const normalizedTex = displayMode ? normalizeDisplayMath(texSource) : texSource.trim();
+  const svgMarkup = renderMathSvg(normalizedTex, displayMode);
+
+  if (!svgMarkup) {
+    const fallbackClass = displayMode ? "math-display-fallback" : "math-inline-fallback";
+    const fallbackContent = escapeHtmlText(normalizedTex);
+    return displayMode
+      ? `<pre class="${fallbackClass}"><code>${fallbackContent}</code></pre>`
+      : `<code class="${fallbackClass}">${fallbackContent}</code>`;
+  }
+
+  const className = displayMode ? "math-display-svg" : "math-inline-svg";
+  return `<span class="${className}" data-tex-source="${escapeHtmlAttribute(normalizedTex)}">${svgMarkup}</span>`;
+}
+
 const markdown = new MarkdownIt({
   html: true,
   breaks: false,
@@ -61,6 +204,7 @@ const markdown = new MarkdownIt({
     return `<pre class="hljs ${languageClass}"><code class="hljs ${languageClass}">${highlighted}</code></pre>`;
   }
 })
+  .use(markdownItMathSvg)
   .use(markdownItFootnote)
   .use(markdownItDeflist)
   .use(markdownItTaskLists, {
@@ -68,7 +212,6 @@ const markdown = new MarkdownIt({
     label: true,
     labelAfter: true
   })
-  .use(markdownItKatex)
   .use(markdownItAnchor, {
     slugify
   });
@@ -676,6 +819,13 @@ function escapeHtmlAttribute(input: string) {
   return input
     .replaceAll("&", "&amp;")
     .replaceAll("\"", "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function escapeHtmlText(input: string) {
+  return input
+    .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }

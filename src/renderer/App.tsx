@@ -1,4 +1,4 @@
-import { type DragEvent, useEffect, useMemo, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import reportTemplateCss from "./style-templates/experiment-report.css?raw";
 import { defaultCustomCss, defaultPdfOptions, defaultStylePresetValues } from "../shared/defaults";
 import type {
@@ -30,14 +30,22 @@ export function App() {
   const [statusTone, setStatusTone] = useState<StatusTone>("idle");
   const [isBusy, setIsBusy] = useState(false);
   const [isDragActive, setIsDragActive] = useState(false);
+  const previewRequestIdRef = useRef(0);
 
   async function runPreview(nextState: AppState) {
+    const requestId = previewRequestIdRef.current + 1;
+    previewRequestIdRef.current = requestId;
+
     const preview = (await window.pdfGenerator.renderPreview({
       markdownRaw: nextState.markdownRaw,
       markdownFilePath: nextState.markdownFilePath,
       stylePresetValues: nextState.stylePresetValues,
       customCss: nextState.customCss
     })) as PreviewRenderResult;
+
+    if (requestId !== previewRequestIdRef.current) {
+      return;
+    }
 
     setState((current) => ({
       ...current,

@@ -21,14 +21,41 @@ const documentRenderer = mathjax.document("", {
   OutputJax: output
 });
 
+const mathSvgCache = new Map<string, string | null>();
+const MAX_CACHE_ENTRIES = 500;
+
 export function renderMathSvg(texSource: string, displayMode: boolean) {
+  const cacheKey = `${displayMode ? "display" : "inline"}:${texSource}`;
+  if (mathSvgCache.has(cacheKey)) {
+    return mathSvgCache.get(cacheKey) ?? null;
+  }
+
   try {
     const node = documentRenderer.convert(texSource, {
       display: displayMode
     });
 
-    return adaptor.outerHTML(node);
+    const svgMarkup = adaptor.outerHTML(node);
+    if (svgMarkup.includes("data-mjx-error") || svgMarkup.includes("data-mml-node=\"merror\"")) {
+      rememberMathSvg(cacheKey, null);
+      return null;
+    }
+
+    rememberMathSvg(cacheKey, svgMarkup);
+    return svgMarkup;
   } catch {
+    rememberMathSvg(cacheKey, null);
     return null;
   }
+}
+
+function rememberMathSvg(cacheKey: string, svgMarkup: string | null) {
+  if (mathSvgCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = mathSvgCache.keys().next().value;
+    if (oldestKey) {
+      mathSvgCache.delete(oldestKey);
+    }
+  }
+
+  mathSvgCache.set(cacheKey, svgMarkup);
 }
